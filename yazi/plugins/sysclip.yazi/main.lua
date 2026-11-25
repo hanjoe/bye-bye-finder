@@ -1,5 +1,12 @@
 --- @since 25.12.29
 
+-- clipboard.yazi, copyright (c) XYenon and contributors, https://github.com/XYenon/clipboard.yazi
+-- Licensed under the GNU Affero General Public License v3.0 (see ./LICENSE).
+-- Vendored at upstream rev 4b4b6c5 and MODIFIED by Johannes Witt on 2026-11-25:
+--   * macOS copy: a single PNG/JPEG also puts the image content (PNG/JPEG/TIFF) on the pasteboard
+--   * macOS paste: if the clipboard holds no files but an image, save it via pngpaste as pasted-<time>.png
+-- Corresponding source: https://github.com/hanjoe/bye-bye-finder
+
 ---@class ClipboardJobArgs
 ---@field action string
 ---@field notify_unknown_display_server? boolean

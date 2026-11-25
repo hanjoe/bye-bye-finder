@@ -1,3 +1,4 @@
+# Adapted from the yazi docs (MIT): https://yazi-rs.github.io/docs/quick-start#shell-wrapper
 # yazi: `y` starts it and leaves the shell in the folder you quit in.
 # Source this from ~/.zshrc:  source ~/repos/bye-bye-finder/shell/y.zsh
 function y() {

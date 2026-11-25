@@ -121,6 +121,28 @@ shell/y.zsh                 `y` wrapper
 Tested on macOS 27.2 with yazi 26.9.1 in Rex. Receive (`g P`) was tested with typed and bracketed-pasted paths, not with
 a real mouse drop; the Rex split actions and sending via AirDrop are not covered by tests. Issues and PRs welcome.
 
+## Credits and third-party licenses
+
+Only the clipboard plugin is vendored in this repo. Everything else is installed by whoever uses it (Homebrew or the
+vendor), so those licenses do not change the license of this repo.
+
+| Project | License | How it is used here |
+|---|---|---|
+| [yazi](https://github.com/sxyazi/yazi) | MIT | the file manager; the `y` shell wrapper is adapted from the [yazi docs](https://yazi-rs.github.io/docs/quick-start#shell-wrapper) |
+| [clipboard.yazi](https://github.com/XYenon/clipboard.yazi) by XYenon and contributors | AGPL-3.0 | **vendored and modified** in `yazi/plugins/sysclip.yazi` |
+| [pngpaste](https://github.com/jcsalterego/pngpaste) | BSD-2-Clause | called to paste image-only clipboards |
+| [ImageMagick](https://imagemagick.org) | ImageMagick License | `magick` for image conversion and resizing |
+| [ExifTool](https://exiftool.org) | Artistic-1.0-Perl or GPL-1.0+ | strips metadata |
+| [zoxide](https://github.com/ajeetdsouza/zoxide) | MIT | `Z` jumps, fed by `init.lua` |
+| [fzf](https://github.com/junegunn/fzf) | MIT | `z` jumps |
+| [fd](https://github.com/sharkdp/fd) | Apache-2.0 or MIT | yazi search |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Unlicense | yazi content search |
+| [lazygit](https://github.com/jesseduffield/lazygit) | MIT | `e g` split |
+| [Neovim](https://neovim.io) | Apache-2.0 | `e n` split |
+| [Rex](https://superlogical.com/rex) | the vendor's terms | the terminal this was built for; not bundled |
+
+macOS's own `sips`, `qlmanage`, `open` and `osascript` are called, and the helper links Apple's AppKit; none of that is redistributed.
+
 ## License
 
 MIT, see [LICENSE](LICENSE). `yazi/plugins/sysclip.yazi` is a modified copy of
