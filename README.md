@@ -1,68 +1,128 @@
 # bye-bye-finder
 
-Replace Finder with [yazi](https://yazi-rs.github.io) running in the Rex terminal on macOS:
-real clipboard and drag & drop with other apps, Quick Look, AirDrop/Share, image tools and Rex splits.
+Use [yazi](https://yazi-rs.github.io) instead of Finder on macOS, without giving up what Finder is good at:
+a real clipboard, drag & drop with browsers and other apps, Quick Look, AirDrop/Share and quick image tools.
+Built for the Rex terminal, most of it works in any terminal.
+
+- **Copy / paste with other apps**: `y` puts files on the macOS clipboard; a single PNG/JPEG is pasted as the picture itself.
+- **Drag out of yazi** into a browser, Slack, Finder, ... and **drop into yazi** (files, pasted screenshots).
+- **Quick Look, Reveal in Finder, Open with, AirDrop, Share menu.**
+- **Image actions**: HEIC/PNG to JPG, WebP, resize, strip EXIF.
+- **Rex splits** (terminal, lazygit, nvim next to yazi), bookmarks, "newest download", a `y` shell wrapper.
+
+## Requirements
+
+**Required**
+
+| What | Version | Why | Install |
+|---|---|---|---|
+| macOS | tested on 27.2 | AppKit helper, `qlmanage`, `sips`, `open` | |
+| [yazi](https://yazi-rs.github.io) | >= 25.12.29 (tested 26.9.1) | the file manager | `brew install yazi` |
+| Xcode Command Line Tools | any recent | `swiftc` builds the drag & drop helper | `xcode-select --install` |
+
+**Optional**, each only enables the listed keys
+
+| Tool | Enables | Install |
+|---|---|---|
+| [Rex](https://superlogical.com/rex) terminal | `e t` `e g` `e n` splits; paste of screenshots as files (Rex saves them to a temp file and types the path) | from its vendor |
+| pngpaste | `Ctrl-p` pastes an image-only clipboard as a file | `brew install pngpaste` |
+| imagemagick | `e i` convert / resize (HEIC to JPG uses built-in `sips`) | `brew install imagemagick` |
+| exiftool | `e i` strip metadata | `brew install exiftool` |
+| zoxide, fzf | `Z` and `z` jumps; zoxide also learns folders you visit in yazi | `brew install zoxide fzf` |
+| fd, ripgrep | yazi search `s` / `S` | `brew install fd ripgrep` |
+| lazygit, neovim | `e g` / `e n` | `brew install lazygit neovim` |
+
+Everything optional is in the [Brewfile](Brewfile): `brew bundle --file=Brewfile`, or let the installer do it.
 
 ## Install
 
 ```sh
-brew install yazi pngpaste imagemagick exiftool zoxide fzf fd ripgrep lazygit neovim
-./install.sh          # builds ~/.local/bin/yazi-dnd, symlinks yazi/ into ~/.config/yazi
-echo "source $PWD/shell/y.zsh" >> ~/.zshrc   # optional: `y` cd's your shell on quit
+git clone https://github.com/hanjoe/bye-bye-finder ~/repos/bye-bye-finder
+cd ~/repos/bye-bye-finder
+./install.sh --deps        # brew bundle + build helper + link config
 ```
 
-Existing files are moved to `*.bak.<timestamp>`. Needs Xcode command line tools (`swiftc`). Restart yazi afterwards.
+Restart yazi. Press `e` or `g` to see the new keys.
+
+The installer builds `~/.local/bin/yazi-dnd`, then symlinks `keymap.toml`, `init.lua` and the plugins into
+`~/.config/yazi`. Anything it replaces is moved to `<name>.bak.<timestamp>`. It is safe to re-run, it checks your yazi
+version and lists which optional tools are missing. Options: `--deps`, `--plugins-only`, `--uninstall`, `--help`.
+
+**You already have a yazi config?** Use `./install.sh --plugins-only`. It links only the plugins and builds the helper,
+then prints how to add the key bindings (`cat yazi/keymap.toml >> ~/.config/yazi/keymap.toml`, check for clashes first)
+and the one `init.lua` line.
+
+**Shell wrapper** (optional, `y` starts yazi and `cd`s your shell to where you quit):
+`echo 'source ~/repos/bye-bye-finder/shell/y.zsh' >> ~/.zshrc`
+
+**Uninstall:** `./install.sh --uninstall` removes the links and the helper and lists your backups.
+
+**Permissions:** none needed in my testing; macOS asks nothing when the helper opens its panels.
 
 ## Keys
 
 | Key | Action |
 |---|---|
-| `y` / `x` | Copy / cut to the macOS clipboard. A single PNG/JPEG also puts the **image content** on the clipboard (no path text), so browsers, chat and editors paste the picture; Finder still pastes the file |
+| `y` / `x` | Copy / cut to the macOS clipboard. A single PNG/JPEG also puts the **image content** on the clipboard, so browsers, chat and editors paste the picture; Finder still pastes the file |
 | `Ctrl-p` | Paste files from the clipboard. If it only holds an image (e.g. browser "Copy Image"), it is saved as `pasted-<time>.png` |
-| `g D` / `e d` | **Drag out**: a small panel opens under the mouse, drag it into a browser, Finder, Slack, ... |
-| `g P` / `e p` | **Drop in** (uses Rex's own drop/paste support): a prompt opens; drop files onto the Rex window or paste an image (Cmd+V), press Enter, and they are copied into the current folder. Pasted images become `pasted-<time>.png` |
-| `e P` | Fallback drop panel (AppKit helper) for drags Rex does not accept, e.g. browser images or links |
+| `g D` / `e d` | **Drag out**: a small panel opens under the mouse; press and drag it into a browser, Finder, Slack, ... Works on the selection (`Space`) or the hovered file |
+| `g P` / `e p` | **Drop in**: a prompt opens; drop files onto the terminal window or paste an image (Cmd+V), press Enter, and they are copied into the current folder. Pasted images become `pasted-<time>.png` |
+| `e P` | Fallback drop panel (AppKit helper) for drags the terminal does not accept, e.g. browser images or links |
 | `e q` / `Ctrl-q` | Quick Look |
 | `e f` | Reveal in Finder |
 | `e o` | Open with app (type the name) |
 | `e a` / `e s` | AirDrop / Share menu |
-| `e i` | Image actions: to JPG / PNG / WebP, resize 1600px / 50%, strip EXIF (via `magick`, `sips` for HEIC, `exiftool`) |
+| `e i` | Image actions: to JPG / PNG / WebP, resize 1600px / 50%, strip EXIF |
 | `e t` / `e g` / `e n` | Rex split: terminal below / lazygit below / hovered file in nvim on the right |
 | `g n` | Jump to the newest file in `~/Downloads` |
 | `g r` `g k` `g m` `g p` `g i` | `~/repos`, Desktop (screenshots), Documents, Pictures, iCloud Drive |
 
 Built in to yazi and kept: `d` move to Trash, `o`/`O` open / open with, `Z` zoxide jump, `z` fzf, `g t` Trash, `g d` Downloads.
-Press `e` or `g` in yazi to see the key popup.
+
+## How drag & drop works
+
+- **Into yazi** needs no extra window. Rex already takes files dropped on it and images pasted into it, and *types their
+  paths* into the terminal (pasted images are first saved as `$TMPDIR/rex-clipboard-<uuid>.png`). yazi would read those
+  keystrokes as commands, so `g P` opens a prompt that catches them and copies the files into the current folder
+  (shell-escaped, quoted, `file://` and multi-file input are handled). Other terminals that type dropped paths
+  should work the same for files; that is untested.
+- **Out of yazi** needs the helper: a terminal cannot start a macOS drag. `yazi-dnd` opens a tiny floating window under
+  the mouse (`g D`); a drag has to start with a mouse press, so you drag from that panel.
+- `e P` opens the helper's drop panel too, as a fallback for drags the terminal may not take (browser images, links).
 
 ## Layout
 
 ```
+Brewfile                    optional dependencies
+install.sh                  installer / uninstaller
 yazi/keymap.toml            key bindings
 yazi/init.lua               zoxide learns the folders you visit in yazi
 yazi/plugins/tools.yazi     Quick Look, reveal, open with, receive drops, image actions, newest, Rex splits, share
 yazi/plugins/dragdrop.yazi  talks to the helper for drag out (and the fallback drop panel)
-yazi/plugins/sysclip.yazi   clipboard plugin (vendored + modified, AGPL-3.0, see below)
+yazi/plugins/sysclip.yazi   clipboard plugin (vendored + modified, AGPL-3.0, see License)
 helper/yazi-dnd.swift       AppKit helper: drag source, drop target, share sheet, AirDrop
 shell/y.zsh                 `y` wrapper
-install.sh
 ```
 
-## How drag & drop works
+## Troubleshooting
 
-- **Into yazi** needs no extra window: Rex already takes files dropped on it and images pasted into it, and *types their
-  paths* into the terminal (pasted images are first saved as `$TMPDIR/rex-clipboard-<uuid>.png`). yazi would read those
-  keystrokes as commands, so `g P` opens a prompt that catches them and copies the files into the current folder
-  (shell-escaped, quoted, `file://` and multi-file input are handled).
-- **Out of yazi** needs the helper: a terminal cannot start a macOS drag. `yazi-dnd` opens a tiny floating window under
-  the mouse (`g D`); a drag has to start with a mouse press, so you drag from that panel into a browser, Finder, Slack, ...
-- `e P` opens the helper's drop panel too, as a fallback for drags Rex may not take (browser images, links).
+| Symptom | Check |
+|---|---|
+| A key shows a red "Failed" task | `YAZI_LOG=debug yazi`, then read `~/.local/state/yazi/yazi.log` |
+| `g D` panel appears but dragging fails | Select with `Space` or hover a file first. Read `/tmp/yazi-dnd.log` (launch state, mouse presses, result of each drag). It needs a physical mouse press on the Mac's screen: not while the screen is locked, not from a remote Rex client |
+| `e t` / `e g` / `e n` do nothing | yazi must run inside Rex (`$REX_SESSION` and `$REX_BLOCK` set) and `rex` on your `PATH` |
+| `Ctrl-p` says "No files in clipboard" | `brew install pngpaste` (only needed for image-only clipboards) |
+| `e i` fails | `brew install imagemagick exiftool` |
+| Helper not found | Run `./install.sh` again; the plugin expects `~/.local/bin/yazi-dnd` |
+| Rebuild the helper by hand | `swiftc -O helper/yazi-dnd.swift -o ~/.local/bin/yazi-dnd` |
 
-## Notes
+## Status
 
-- Debugging the helper: it always logs to `/tmp/yazi-dnd.log` (override with `YAZI_DND_LOG=path`): launch state, mouse presses (also ones that went to another app), and the result of each drag.
-- The drag panel opens on the Mac's screen and needs a physical mouse press, so `g D` cannot work from a remote Rex client (e.g. the iOS app) or while the screen is locked. Receiving (`g P`) does not have that limit.
+Tested on macOS 27.2 with yazi 26.9.1 in Rex. Receive (`g P`) was tested with typed and bracketed-pasted paths, not with
+a real mouse drop; the Rex split actions and sending via AirDrop are not covered by tests. Issues and PRs welcome.
 
-- Rex splits (`e t/g/n`) use `$REX_SESSION` and `$REX_BLOCK`, so they only work when yazi runs inside Rex.
-- Only tested on macOS with yazi 26.9.x. Receive was tested by typing and bracketed-pasting the paths, not with a real mouse drop onto Rex. The drag panel, the share sheet and AirDrop open; the Rex split actions and sending via AirDrop are not covered by tests.
-- `yazi/plugins/sysclip.yazi` is a modified copy of [XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi) at rev `4b4b6c5` and stays under its **AGPL-3.0** license (see its `LICENSE`). Changes: image content on the clipboard for single PNG/JPEG, and paste of image-only clipboards.
-- No license has been chosen for the rest of the repo yet.
+## License
+
+MIT, see [LICENSE](LICENSE). `yazi/plugins/sysclip.yazi` is a modified copy of
+[XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi) at rev `4b4b6c5` and stays under the **AGPL-3.0**
+(see its own `LICENSE`). Changes: image content on the clipboard for single PNG/JPEG, and paste of image-only clipboards.

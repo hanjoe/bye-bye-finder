@@ -132,5 +132,5 @@ desc = "Go to ~/Pictures"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "i" ]
-run = "cd '/Users/j.witt/Library/Mobile Documents/com~apple~CloudDocs'"
+run = "cd '~/Library/Mobile Documents/com~apple~CloudDocs'"
 desc = "Go to iCloud Drive"
