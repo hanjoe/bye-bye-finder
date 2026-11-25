@@ -15,6 +15,12 @@ guard args.count >= 3, ["drag", "drop", "share", "airdrop"].contains(args[1]) el
 let mode = args[1]
 let operands = Array(args.dropFirst(2)).map { URL(fileURLWithPath: $0).standardizedFileURL }
 
+let logPath = ProcessInfo.processInfo.environment["YAZI_DND_LOG"]
+func log(_ m: String) {
+    guard let p = logPath, let d = (m + "\n").data(using: .utf8) else { return }
+    if let h = FileHandle(forWritingAtPath: p) { h.seekToEndOfFile(); h.write(d); h.closeFile() } else { FileManager.default.createFile(atPath: p, contents: d) }
+}
+
 func uniqueURL(_ dir: URL, _ name: String) -> URL {
     var url = dir.appendingPathComponent(name)
     let base = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
@@ -47,6 +53,8 @@ final class DragView: NSView, NSDraggingSource {
         let icon = files.count == 1 ? thumb(files[0]) : NSWorkspace.shared.icon(for: .data)
         icon.draw(in: NSRect(x: 16, y: 26, width: 64, height: 64))
         let label = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
+        ("drag me" as NSString).draw(in: NSRect(x: 4, y: 90, width: bounds.width - 8, height: 14),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.secondaryLabelColor])
         (label as NSString).draw(in: NSRect(x: 4, y: 4, width: bounds.width - 8, height: 18),
             withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
     }
@@ -56,19 +64,25 @@ final class DragView: NSView, NSDraggingSource {
         return NSWorkspace.shared.icon(forFile: u.path)
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
     override func mouseDown(with e: NSEvent) {
+        log("mouseDown key=\(window?.isKeyWindow ?? false) appActive=\(NSApp.isActive)")
         let items: [NSDraggingItem] = files.enumerated().map { i, u in
             let it = NSDraggingItem(pasteboardWriter: u as NSURL)
             it.setDraggingFrame(NSRect(x: 16 + i * 4, y: 26 - i * 4, width: 64, height: 64), contents: thumb(u))
             return it
         }
         beginDraggingSession(with: items, event: e, source: self)
+        log("session begun")
     }
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation {
         c == .outsideApplication ? [.copy, .link, .generic] : .copy
     }
     func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
+        log("session ended op=\(operation.rawValue)")
         if operation != [] { NSApp.terminate(nil) }
     }
 }
@@ -94,7 +108,7 @@ final class DropView: NSView {
         s.draw(in: bounds.insetBy(dx: 10, dy: 30), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
     }
 
-    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { hot = true; return .copy }
+    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { log("drop entered"); hot = true; return .copy }
     override func draggingExited(_ s: NSDraggingInfo?) { hot = false }
 
     override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
@@ -187,7 +201,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: panel.contentView = NSView(frame: bounds)
         }
         panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
+        log("launch mode=\(mode) key=\(panel.isKeyWindow) active=\(NSApp.isActive) frame=\(panel.frame)")
+        if logPath != nil {
+            NSEvent.addLocalMonitorForEvents(matching: .any) { e in log("event \(e.type.rawValue) at \(e.locationInWindow) win=\(e.window != nil)"); return e }
+        }
 
         if mode == "share" || mode == "airdrop" {
             panel.title = mode == "share" ? "Share" : "AirDrop"
@@ -210,7 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(ProcessInfo.processInfo.environment["YAZI_DND_REGULAR"] != nil ? .regular : .accessory)
 let delegate = AppDelegate()
 app.delegate = delegate
 app.run()

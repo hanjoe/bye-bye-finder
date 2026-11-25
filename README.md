@@ -59,6 +59,9 @@ install.sh
 
 ## Notes
 
+- Debugging the helper: run it with `YAZI_DND_LOG=/tmp/dnd.log`; it logs launch state, mouse events and the result of each drag.
+- The drag panel opens on the Mac's screen and needs a physical mouse press, so `g D` cannot work from a remote Rex client (e.g. the iOS app) or while the screen is locked. Receiving (`g P`) does not have that limit.
+
 - Rex splits (`e t/g/n`) use `$REX_SESSION` and `$REX_BLOCK`, so they only work when yazi runs inside Rex.
 - Only tested on macOS with yazi 26.9.x. Receive was tested by typing and bracketed-pasting the paths, not with a real mouse drop onto Rex. The drag panel, the share sheet and AirDrop open; the Rex split actions and sending via AirDrop are not covered by tests.
 - `yazi/plugins/sysclip.yazi` is a modified copy of [XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi) at rev `4b4b6c5` and stays under its **AGPL-3.0** license (see its `LICENSE`). Changes: image content on the clipboard for single PNG/JPEG, and paste of image-only clipboards.
