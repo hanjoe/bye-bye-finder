@@ -5,8 +5,9 @@
 
 local selected_or_hovered = ya.sync(function()
 	local paths = {}
-	for _, u in pairs(cx.active.selected) do
-		paths[#paths + 1] = tostring(u)
+	for _, f in pairs(cx.active.selected) do
+		-- items are File objects (tostring() gives "File: 0x..."), take their url
+		paths[#paths + 1] = tostring(f.url or f)
 	end
 	if #paths == 0 and cx.active.current.hovered then
 		paths[1] = tostring(cx.active.current.hovered.url)

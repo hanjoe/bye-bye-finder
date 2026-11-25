@@ -51,15 +51,16 @@ final class DragView: NSView, NSDraggingSource {
     init(files: [URL], frame: NSRect) { self.files = files; super.init(frame: frame) }
     required init?(coder: NSCoder) { fatalError() }
 
+    var iconRect: NSRect { NSRect(x: (bounds.width - 64) / 2, y: 34, width: 64, height: 64) }
+
     override func draw(_ r: NSRect) {
         NSColor.windowBackgroundColor.setFill(); bounds.fill()
         let icon = files.count == 1 ? thumb(files[0]) : NSWorkspace.shared.icon(for: .data)
-        icon.draw(in: NSRect(x: 16, y: 26, width: 64, height: 64))
+        icon.draw(in: iconRect)
         let label = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
-        ("drag me" as NSString).draw(in: NSRect(x: 4, y: 90, width: bounds.width - 8, height: 14),
-            withAttributes: [.font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.secondaryLabelColor])
-        (label as NSString).draw(in: NSRect(x: 4, y: 4, width: bounds.width - 8, height: 18),
-            withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor])
+        let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byTruncatingMiddle
+        (label as NSString).draw(in: NSRect(x: 6, y: 10, width: bounds.width - 12, height: 16),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
     }
 
     func thumb(_ u: URL) -> NSImage {
@@ -74,7 +75,7 @@ final class DragView: NSView, NSDraggingSource {
         log("mouseDown key=\(window?.isKeyWindow ?? false) appActive=\(NSApp.isActive)")
         let items: [NSDraggingItem] = files.enumerated().map { i, u in
             let it = NSDraggingItem(pasteboardWriter: u as NSURL)
-            it.setDraggingFrame(NSRect(x: 16 + i * 4, y: 26 - i * 4, width: 64, height: 64), contents: thumb(u))
+            it.setDraggingFrame(iconRect.offsetBy(dx: CGFloat(i) * 4, dy: -CGFloat(i) * 4), contents: thumb(u))
             return it
         }
         beginDraggingSession(with: items, event: e, source: self)
@@ -110,7 +111,8 @@ final class DropView: NSView {
         p.setLineDash([6, 4], count: 2, phase: 0); p.lineWidth = 2; NSColor.secondaryLabelColor.setStroke(); p.stroke()
         let s = "Drop into\n\(dest.lastPathComponent)" as NSString
         let para = NSMutableParagraphStyle(); para.alignment = .center
-        s.draw(in: bounds.insetBy(dx: 10, dy: 30), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
+        para.lineBreakMode = .byTruncatingMiddle
+        s.draw(in: bounds.insetBy(dx: 12, dy: 34), withAttributes: [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
     }
 
     override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { log("drop entered"); hot = true; return .copy }
@@ -190,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let sharer = Sharer()
     var panel: Panel!
     func applicationDidFinishLaunching(_ n: Notification) {
-        let size = NSSize(width: 96, height: 96)
+        let size = NSSize(width: 150, height: 110)
         let m = NSEvent.mouseLocation
         let frame = NSRect(x: m.x - size.width / 2, y: m.y - size.height / 2, width: size.width, height: size.height)
         panel = Panel(contentRect: frame, styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -204,6 +206,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "drag": panel.contentView = DragView(files: operands, frame: bounds)
         case "drop": panel.contentView = DropView(dest: operands[0], frame: bounds)
         default: panel.contentView = NSView(frame: bounds)
+        }
+        if let snap = ProcessInfo.processInfo.environment["YAZI_DND_SNAPSHOT"], let v = panel.contentView,
+           let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: snap))
+            exit(0)
         }
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()

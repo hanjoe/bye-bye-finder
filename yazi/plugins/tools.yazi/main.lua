@@ -9,8 +9,9 @@ local DND = HOME .. "/.local/bin/yazi-dnd"
 -- Selected files, or the hovered one; plus the cwd.
 local get_ctx = ya.sync(function()
 	local files = {}
-	for _, u in pairs(cx.active.selected) do
-		files[#files + 1] = tostring(u)
+	for _, f in pairs(cx.active.selected) do
+		-- items are File objects (tostring() gives "File: 0x..."), take their url
+		files[#files + 1] = tostring(f.url or f)
 	end
 	local hovered = cx.active.current.hovered and tostring(cx.active.current.hovered.url) or nil
 	if #files == 0 and hovered then
