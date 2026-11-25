@@ -1,0 +1,58 @@
+--- @since 25.12.29
+-- Drag & drop bridge (macOS) using the yazi-dnd helper (~/.local/bin/yazi-dnd).
+--   plugin dnd -- drag   : panel under the mouse; drag selected/hovered files out
+--   plugin dnd -- drop   : drop zone; files/images dropped in land in the cwd
+
+local selected_or_hovered = ya.sync(function()
+	local paths = {}
+	for _, u in pairs(cx.active.selected) do
+		paths[#paths + 1] = tostring(u)
+	end
+	if #paths == 0 and cx.active.current.hovered then
+		paths[1] = tostring(cx.active.current.hovered.url)
+	end
+	return paths
+end)
+
+local cwd = ya.sync(function() return tostring(cx.active.current.cwd) end)
+
+local BIN = os.getenv("HOME") .. "/.local/bin/yazi-dnd"
+
+local function fail(msg) ya.notify { title = "DnD", content = msg, timeout = 5, level = "error" } end
+
+local function run(job)
+		local action = job.args[1]
+		if action == "drag" then
+			local paths = selected_or_hovered()
+			if #paths == 0 then return fail("Nothing to drag") end
+			-- Detach: a child spawned by the plugin is killed when the plugin task ends.
+			local out, err = Command("sh")
+				:arg({ "-c", 'nohup "$0" drag "$@" >/dev/null 2>&1 &', BIN })
+				:arg(paths)
+				:output()
+			if not out then fail("yazi-dnd: " .. tostring(err)) end
+		elseif action == "drop" then
+			local out, err = Command(BIN):arg({ "drop", cwd() }):stdout(Command.PIPED):output()
+			if not out then return fail("yazi-dnd: " .. tostring(err)) end
+			local first = out.stdout:match("[^\n]+")
+			if first then
+				ya.emit("reveal", { first })
+				local n = select(2, out.stdout:gsub("\n", ""))
+				ya.notify { title = "DnD", content = "Received " .. n .. " item(s)", timeout = 3 }
+			end
+		else
+			fail("usage: plugin dnd -- drag|drop")
+		end
+end
+
+local M = {}
+
+function M:entry(job)
+	local ok, e = pcall(run, job)
+	if not ok then
+		ya.err("dnd", tostring(e))
+		fail(tostring(e))
+	end
+end
+
+return M

@@ -1,0 +1,131 @@
+# Vendored XYenon/clipboard.yazi at rev 4b4b6c5 as sysclip.yazi.
+# Yazi 26.9.1 reserves `clipboard` for its built-in plugin; this copy does not
+# receive updates from `ya pkg upgrade`. macOS file objects paste into apps.
+
+# Copy (yank) selected files to the system clipboard
+[[mgr.prepend_keymap]]
+on  = "y"
+run = [ "yank", 'plugin sysclip -- --action=copy' ]
+desc = "Yank selected files (copy)"
+
+# Cut selected files to the system clipboard
+[[mgr.prepend_keymap]]
+on  = "x"
+run = [ "yank --cut", 'plugin sysclip -- --action=copy' ]
+desc = "Yank selected files (cut)"
+
+# Paste files from the system clipboard into the current directory
+[[mgr.prepend_keymap]]
+on  = "<C-p>"
+run = [ 'plugin sysclip -- --action=paste' ]
+desc = "Paste files from system clipboard"
+
+# Keep native text-path copying available as well:
+#   c c  copy path
+#   c d  copy dirpath
+#   c f  copy filename
+#   c n  copy name without extension
+
+# Drag & drop bridge (plugins/dragdrop.yazi + ~/.local/bin/yazi-dnd)
+[[mgr.prepend_keymap]]
+on  = [ "g", "D" ]
+run = "plugin dragdrop -- drag"
+desc = "Drag selected/hovered files out (panel at mouse)"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "P" ]
+run = "plugin dragdrop -- drop"
+desc = "Drop zone: receive files/images into cwd"
+
+# ── "e" = external actions (plugins/tools.yazi) ───────────────────────────────
+[[mgr.prepend_keymap]]
+on  = [ "e", "q" ]
+run = "plugin tools -- quicklook"
+desc = "Quick Look selected/hovered files"
+
+[[mgr.prepend_keymap]]
+on  = "<C-q>"
+run = "plugin tools -- quicklook"
+desc = "Quick Look selected/hovered files"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "f" ]
+run = "plugin tools -- reveal"
+desc = "Reveal in Finder"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "o" ]
+run = "plugin tools -- openwith"
+desc = "Open with app (asks for name)"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "a" ]
+run = "plugin tools -- airdrop"
+desc = "AirDrop selected files"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "s" ]
+run = "plugin tools -- share"
+desc = "Share menu (Mail, Messages, Notes, ...)"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "i" ]
+run = "plugin tools -- image"
+desc = "Image actions: convert, resize, strip metadata"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "d" ]
+run = "plugin dragdrop -- drag"
+desc = "Drag selected/hovered files out (panel at mouse)"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "p" ]
+run = "plugin dragdrop -- drop"
+desc = "Drop zone: receive files/images into cwd"
+
+# Rex splits next to yazi
+[[mgr.prepend_keymap]]
+on  = [ "e", "t" ]
+run = "plugin tools -- term"
+desc = "Rex: terminal below, in this folder"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "n" ]
+run = "plugin tools -- nvim"
+desc = "Rex: open hovered file in nvim (right split)"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "g" ]
+run = "plugin tools -- lazygit"
+desc = "Rex: lazygit below, in this folder"
+
+# ── Bookmarks: g + key (built in: g h home, g c ~/.config, g d Downloads, g t Trash)
+[[mgr.prepend_keymap]]
+on  = [ "g", "n" ]
+run = "plugin tools -- newest"
+desc = "Newest file in ~/Downloads"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "r" ]
+run = "cd ~/repos"
+desc = "Go to ~/repos"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "k" ]
+run = "cd ~/Desktop"
+desc = "Go to ~/Desktop (screenshots)"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "m" ]
+run = "cd ~/Documents"
+desc = "Go to ~/Documents"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "p" ]
+run = "cd ~/Pictures"
+desc = "Go to ~/Pictures"
+
+[[mgr.prepend_keymap]]
+on  = [ "g", "i" ]
+run = "cd '/Users/j.witt/Library/Mobile Documents/com~apple~CloudDocs'"
+desc = "Go to iCloud Drive"
