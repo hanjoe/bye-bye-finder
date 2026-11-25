@@ -1,7 +1,7 @@
 --- @since 25.12.29
 -- Daily-driver helpers for macOS + Rex. One plugin, many actions:
 --   plugin tools -- <action>
--- Actions: quicklook | reveal | openwith | newest | image | term | nvim | lazygit | share | airdrop
+-- Actions: quicklook | reveal | openwith | receive | newest | image | term | nvim | lazygit | share | airdrop
 
 local HOME = os.getenv("HOME")
 local DND = HOME .. "/.local/bin/yazi-dnd"
@@ -83,6 +83,95 @@ function A.openwith(ctx)
 	if ev ~= 1 or not app or app == "" then return end
 	local ok, err = run("open", { "-a", app, table.unpack(ctx.files) })
 	if not ok then notify(err, "error") end
+end
+
+-- Split text typed/pasted by the terminal into file paths. Rex (like most terminals) types
+-- dropped files as shell-escaped paths, so handle backslash escapes, quotes, file:// URLs.
+local function shell_split(text)
+	local out, cur, has, quote, i, n = {}, {}, false, nil, 1, #text
+	local function push()
+		if has then out[#out + 1] = table.concat(cur); cur, has = {}, false end
+	end
+	while i <= n do
+		local c = text:sub(i, i)
+		if quote then
+			if c == quote then quote = nil
+			elseif c == "\\" and quote == '"' and i < n then i = i + 1; cur[#cur + 1] = text:sub(i, i)
+			else cur[#cur + 1] = c end
+		elseif c == "\\" and i < n then i = i + 1; cur[#cur + 1] = text:sub(i, i); has = true
+		elseif c == "'" or c == '"' then quote = c; has = true
+		elseif c:match("%s") then push()
+		else cur[#cur + 1] = c; has = true end
+		i = i + 1
+	end
+	push()
+	return out
+end
+
+local function normalize_path(p)
+	if p:match("^file://") then
+		p = p:gsub("^file://[^/]*", ""):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+	end
+	if p:sub(1, 2) == "~/" then p = HOME .. p:sub(2) end
+	return p
+end
+
+local function all_exist(list)
+	if #list == 0 then return false end
+	for _, p in ipairs(list) do
+		if p:sub(1, 1) ~= "/" or not fs.cha(Url(p)) then return false end
+	end
+	return true
+end
+
+local function parse_dropped(text)
+	text = text:gsub("^%s+", ""):gsub("%s+$", "")
+	local candidates = {}
+	local a = {}
+	for _, p in ipairs(shell_split(text)) do a[#a + 1] = normalize_path(p) end
+	candidates[#candidates + 1] = a
+	local b = {}
+	for line in text:gmatch("[^\r\n]+") do b[#b + 1] = normalize_path(line:gsub("^%s+", ""):gsub("%s+$", "")) end
+	candidates[#candidates + 1] = b
+	candidates[#candidates + 1] = { normalize_path(text) } -- unescaped path containing spaces
+	for _, c in ipairs(candidates) do
+		if all_exist(c) then return c end
+	end
+	return nil
+end
+
+-- Receive files dropped on (or images pasted into) the Rex window: Rex types their paths
+-- into this prompt; we copy them into the current folder.
+function A.receive(ctx)
+	local value, ev = ya.input {
+		title = "Drop files onto Rex, or paste an image, then Enter",
+		pos = { "center", w = 90 },
+	}
+	if ev ~= 1 or not value or value:match("^%s*$") then return end
+	local paths = parse_dropped(value)
+	if not paths then return notify("No existing file paths found in:\n" .. value:sub(1, 200), "warn") end
+
+	local first, n, failed = nil, 0, {}
+	for _, src in ipairs(paths) do
+		local name = basename(src)
+		local stem, ext = stem_ext(name)
+		if name:match("^rex%-clipboard%-[%x%-]+%.%w+$") then
+			stem = "pasted-" .. os.date("%Y%m%d-%H%M%S") -- Rex's temp name for pasted images
+		end
+		local dest = unique(ctx.cwd, stem, ext)
+		local ok, err = run("cp", { "-R", "--", src, dest })
+		if ok then
+			n = n + 1
+			first = first or dest
+		else
+			failed[#failed + 1] = name .. ": " .. tostring(err)
+		end
+	end
+	if #failed > 0 then notify(table.concat(failed, "\n"), "error") end
+	if first then
+		ya.emit("reveal", { first })
+		notify("Received " .. n .. " item(s)")
+	end
 end
 
 function A.share(ctx)

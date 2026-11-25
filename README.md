@@ -20,7 +20,8 @@ Existing files are moved to `*.bak.<timestamp>`. Needs Xcode command line tools 
 | `y` / `x` | Copy / cut to the macOS clipboard. A single PNG/JPEG also puts the **image content** on the clipboard (no path text), so browsers, chat and editors paste the picture; Finder still pastes the file |
 | `Ctrl-p` | Paste files from the clipboard. If it only holds an image (e.g. browser "Copy Image"), it is saved as `pasted-<time>.png` |
 | `g D` / `e d` | **Drag out**: a small panel opens under the mouse, drag it into a browser, Finder, Slack, ... |
-| `g P` / `e p` | **Drop in**: drop zone that saves Finder files, browser images (file promises), raw image data or http links into the current folder |
+| `g P` / `e p` | **Drop in** (uses Rex's own drop/paste support): a prompt opens; drop files onto the Rex window or paste an image (Cmd+V), press Enter, and they are copied into the current folder. Pasted images become `pasted-<time>.png` |
+| `e P` | Fallback drop panel (AppKit helper) for drags Rex does not accept, e.g. browser images or links |
 | `e q` / `Ctrl-q` | Quick Look |
 | `e f` | Reveal in Finder |
 | `e o` | Open with app (type the name) |
@@ -38,24 +39,27 @@ Press `e` or `g` in yazi to see the key popup.
 ```
 yazi/keymap.toml            key bindings
 yazi/init.lua               zoxide learns the folders you visit in yazi
-yazi/plugins/tools.yazi     Quick Look, reveal, open with, image actions, newest, Rex splits, share
-yazi/plugins/dragdrop.yazi  talks to the helper for drag out / drop in
+yazi/plugins/tools.yazi     Quick Look, reveal, open with, receive drops, image actions, newest, Rex splits, share
+yazi/plugins/dragdrop.yazi  talks to the helper for drag out (and the fallback drop panel)
 yazi/plugins/sysclip.yazi   clipboard plugin (vendored + modified, AGPL-3.0, see below)
 helper/yazi-dnd.swift       AppKit helper: drag source, drop target, share sheet, AirDrop
 shell/y.zsh                 `y` wrapper
 install.sh
 ```
 
-## Why a helper app
+## How drag & drop works
 
-A terminal cannot start a macOS drag or receive one: dropping a file on the terminal just types its path.
-`yazi-dnd` opens a tiny floating window that does it for yazi. A drag has to start with a mouse press, so
-`g D` shows the panel and you drag from it. Drops go onto the `g P` panel, not onto the terminal window.
-(Dropping an image straight on Rex types a temp path like `.../rex-clipboard-<uuid>.png`; use the panel instead.)
+- **Into yazi** needs no extra window: Rex already takes files dropped on it and images pasted into it, and *types their
+  paths* into the terminal (pasted images are first saved as `$TMPDIR/rex-clipboard-<uuid>.png`). yazi would read those
+  keystrokes as commands, so `g P` opens a prompt that catches them and copies the files into the current folder
+  (shell-escaped, quoted, `file://` and multi-file input are handled).
+- **Out of yazi** needs the helper: a terminal cannot start a macOS drag. `yazi-dnd` opens a tiny floating window under
+  the mouse (`g D`); a drag has to start with a mouse press, so you drag from that panel into a browser, Finder, Slack, ...
+- `e P` opens the helper's drop panel too, as a fallback for drags Rex may not take (browser images, links).
 
 ## Notes
 
 - Rex splits (`e t/g/n`) use `$REX_SESSION` and `$REX_BLOCK`, so they only work when yazi runs inside Rex.
-- Only tested on macOS with yazi 26.9.x. The drag panel, the share sheet and AirDrop open; the Rex split actions and sending via AirDrop are not covered by tests.
+- Only tested on macOS with yazi 26.9.x. Receive was tested by typing and bracketed-pasting the paths, not with a real mouse drop onto Rex. The drag panel, the share sheet and AirDrop open; the Rex split actions and sending via AirDrop are not covered by tests.
 - `yazi/plugins/sysclip.yazi` is a modified copy of [XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi) at rev `4b4b6c5` and stays under its **AGPL-3.0** license (see its `LICENSE`). Changes: image content on the clipboard for single PNG/JPEG, and paste of image-only clipboards.
 - No license has been chosen for the rest of the repo yet.

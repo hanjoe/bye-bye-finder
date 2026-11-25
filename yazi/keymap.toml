@@ -34,8 +34,8 @@ desc = "Drag selected/hovered files out (panel at mouse)"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "P" ]
-run = "plugin dragdrop -- drop"
-desc = "Drop zone: receive files/images into cwd"
+run = "plugin tools -- receive"
+desc = "Receive: drop files onto Rex / paste an image, saved into cwd"
 
 # ── "e" = external actions (plugins/tools.yazi) ───────────────────────────────
 [[mgr.prepend_keymap]]
@@ -80,8 +80,13 @@ desc = "Drag selected/hovered files out (panel at mouse)"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "p" ]
+run = "plugin tools -- receive"
+desc = "Receive: drop files onto Rex / paste an image, saved into cwd"
+
+[[mgr.prepend_keymap]]
+on  = [ "e", "P" ]
 run = "plugin dragdrop -- drop"
-desc = "Drop zone: receive files/images into cwd"
+desc = "Fallback drop panel (browser images, links)"
 
 # Rex splits next to yazi
 [[mgr.prepend_keymap]]
