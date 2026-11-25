@@ -59,7 +59,7 @@ install.sh
 
 ## Notes
 
-- Debugging the helper: run it with `YAZI_DND_LOG=/tmp/dnd.log`; it logs launch state, mouse events and the result of each drag.
+- Debugging the helper: it always logs to `/tmp/yazi-dnd.log` (override with `YAZI_DND_LOG=path`): launch state, mouse presses (also ones that went to another app), and the result of each drag.
 - The drag panel opens on the Mac's screen and needs a physical mouse press, so `g D` cannot work from a remote Rex client (e.g. the iOS app) or while the screen is locked. Receiving (`g P`) does not have that limit.
 
 - Rex splits (`e t/g/n`) use `$REX_SESSION` and `$REX_BLOCK`, so they only work when yazi runs inside Rex.

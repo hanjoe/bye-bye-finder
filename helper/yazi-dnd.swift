@@ -15,7 +15,10 @@ guard args.count >= 3, ["drag", "drop", "share", "airdrop"].contains(args[1]) el
 let mode = args[1]
 let operands = Array(args.dropFirst(2)).map { URL(fileURLWithPath: $0).standardizedFileURL }
 
-let logPath = ProcessInfo.processInfo.environment["YAZI_DND_LOG"]
+let logPath: String? = ProcessInfo.processInfo.environment["YAZI_DND_LOG"] ?? "/tmp/yazi-dnd.log"
+if let p = logPath, let size = (try? FileManager.default.attributesOfItem(atPath: p))?[.size] as? Int, size > 200_000 {
+    try? FileManager.default.removeItem(atPath: p)
+}
 func log(_ m: String) {
     guard let p = logPath, let d = (m + "\n").data(using: .utf8) else { return }
     if let h = FileHandle(forWritingAtPath: p) { h.seekToEndOfFile(); h.write(d); h.closeFile() } else { FileManager.default.createFile(atPath: p, contents: d) }
@@ -75,8 +78,10 @@ final class DragView: NSView, NSDraggingSource {
             return it
         }
         beginDraggingSession(with: items, event: e, source: self)
-        log("session begun")
+        log("session begun (\(files.count) item(s))")
     }
+
+    override func mouseUp(with e: NSEvent) { log("mouseUp") }
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation {
         c == .outsideApplication ? [.copy, .link, .generic] : .copy
@@ -205,7 +210,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
         log("launch mode=\(mode) key=\(panel.isKeyWindow) active=\(NSApp.isActive) frame=\(panel.frame)")
         if logPath != nil {
-            NSEvent.addLocalMonitorForEvents(matching: .any) { e in log("event \(e.type.rawValue) at \(e.locationInWindow) win=\(e.window != nil)"); return e }
+            NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .appKitDefined, .applicationDefined]) { e in log("event \(e.type.rawValue) at \(e.locationInWindow) win=\(e.window != nil)"); return e }
+            // mouse presses that went to another app instead of us: who got them?
+            NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { e in
+                let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+                let hit = all.first { ($0[kCGWindowNumber as String] as? Int) == e.windowNumber }
+                log("click went elsewhere: owner=\(hit?[kCGWindowOwnerName as String] ?? "?") layer=\(hit?[kCGWindowLayer as String] ?? "?") front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+            }
         }
 
         if mode == "share" || mode == "airdrop" {
