@@ -66,7 +66,7 @@ and the one `init.lua` line.
 |---|---|
 | `y` / `x` | Copy / cut to the macOS clipboard. A single PNG/JPEG also puts the **image content** on the clipboard, so browsers, chat and editors paste the picture; Finder still pastes the file |
 | `Ctrl-p` | Paste files from the clipboard. If it only holds an image (e.g. browser "Copy Image"), it is saved as `pasted-<time>.png` |
-| `g D` / `e d` | **Drag out**: a borderless chip with a large preview (Quick Look thumbnails for PDFs, documents, ...) opens under the mouse; press and drag it into a browser, Finder, Slack, ... Works on the selection (`Space`) or the hovered file. It stays for more drops, and closes on `Esc`, a click elsewhere, or after ~8 s idle |
+| `g D` / `e d` | **Drag out**: a borderless chip with a large preview (Quick Look thumbnails for PDFs, documents, ...) opens under the mouse; press and drag it into a browser, Finder, Slack, ... Works on the selection (`Space`) or the hovered file; with several files the chip lists their names and the drag takes all of them, then clears the selection (like yank). It stays for more drops, and closes on `Esc`, a click elsewhere, or after ~8 s idle |
 | `g P` / `e p` | **Drop in**: a prompt opens; drop files onto the terminal window or paste an image (Cmd+V), press Enter, and they are copied into the current folder. Pasted images become `pasted-<time>.png` |
 | `e P` | Fallback drop panel (AppKit helper) for drags the terminal does not accept, e.g. browser images or links |
 | `e q` / `Ctrl-q` | Quick Look |

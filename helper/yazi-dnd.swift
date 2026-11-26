@@ -94,13 +94,20 @@ func fileMeta(_ files: [URL]) -> String {
         return "\(kind) · \(ByteCountFormatter.string(fromByteCount: Int64(v.fileSize ?? 0), countStyle: .file))"
     }
     let total = files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
-    return "\(files.count) items · \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)) total"
+    return "\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)) total"
 }
 
 final class ChipView: NSView, NSDraggingSource {
-    static let size = NSSize(width: 224, height: 252)
-    static let previewArea = NSRect(x: 14, y: 70, width: 196, height: 168)
+    static let maxListed = 6
+    static let ghosts = 8   // drag images for the first few items; ALL items are dragged
     let files: [URL]
+    /// space for the list of names under the preview (+20 so the stacked cards do not touch it) when several files are dragged
+    static func extra(for n: Int) -> CGFloat {
+        n > 1 ? CGFloat(min(n, ChipView.maxListed)) * 14 + (n > ChipView.maxListed ? 14 : 0) + 6 + 20 : 0
+    }
+    var listHeight: CGFloat { ChipView.extra(for: files.count) }
+    var chipSize: NSSize { NSSize(width: 224, height: 252 + listHeight) }
+    var previewArea: NSRect { NSRect(x: 14, y: 70 + listHeight, width: 196, height: 168) }
     var previews: [NSImage] = []
     var down: NSPoint?
     var started = false
@@ -110,12 +117,12 @@ final class ChipView: NSView, NSDraggingSource {
 
     init(files: [URL]) {
         self.files = files
-        super.init(frame: NSRect(origin: .zero, size: ChipView.size))
-        previews = files.map { ChipView.quickPreview($0) }
+        super.init(frame: NSRect(origin: .zero, size: NSSize(width: 224, height: 252 + ChipView.extra(for: files.count))))
+        previews = files.prefix(ChipView.ghosts).map { ChipView.quickPreview($0) }
         // Quick Look thumbnails for everything that is not a plain image (PDF, documents, video, ...)
         let scale = NSScreen.main?.backingScaleFactor ?? 2
-        for (i, u) in files.enumerated() where !ChipView.isImage(u) {
-            let req = QLThumbnailGenerator.Request(fileAt: u, size: ChipView.previewArea.size, scale: scale, representationTypes: .all)
+        for (i, u) in files.prefix(ChipView.ghosts).enumerated() where !ChipView.isImage(u) {
+            let req = QLThumbnailGenerator.Request(fileAt: u, size: previewArea.size, scale: scale, representationTypes: .all)
             QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { rep, _ in
                 guard let img = rep?.nsImage else { return }
                 DispatchQueue.main.async { if i < self.previews.count { self.previews[i] = img; self.needsDisplay = true } }
@@ -147,7 +154,7 @@ final class ChipView: NSView, NSDraggingSource {
 
     /// Where the first preview is drawn: aspect-fit inside the preview area (never upscaled beyond 2x of its pixels).
     func fitRect(for img: NSImage) -> NSRect {
-        let a = ChipView.previewArea
+        let a = previewArea
         let w = max(img.size.width, 1), h = max(img.size.height, 1)
         let k = min(a.width / w, a.height / h)
         let sz = NSSize(width: w * k, height: h * k)
@@ -177,8 +184,23 @@ final class ChipView: NSView, NSDraggingSource {
         img.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
         NSGraphicsContext.restoreGraphicsState()
 
+        if files.count > 1 {
+            // every file that will be dragged, so a stale selection is visible before you drop it
+            let listPara = NSMutableParagraphStyle(); listPara.alignment = .center; listPara.lineBreakMode = .byTruncatingMiddle
+            var y = 70 + listHeight - 20 - 6
+            for u in files.prefix(ChipView.maxListed) {
+                y -= 14
+                (u.lastPathComponent as NSString).draw(in: NSRect(x: 14, y: y, width: bounds.width - 28, height: 14),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 10.5), .paragraphStyle: listPara, .foregroundColor: NSColor.secondaryLabelColor])
+            }
+            if files.count > ChipView.maxListed {
+                y -= 14
+                ("… and \(files.count - ChipView.maxListed) more" as NSString).draw(in: NSRect(x: 14, y: y, width: bounds.width - 28, height: 14),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 10.5), .paragraphStyle: listPara, .foregroundColor: NSColor.tertiaryLabelColor])
+            }
+        }
         let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byTruncatingMiddle
-        let title = files.count == 1 ? files[0].lastPathComponent : "\(files[0].lastPathComponent) +\(files.count - 1)"
+        let title = files.count == 1 ? files[0].lastPathComponent : "\(files.count) items"
         (title as NSString).draw(in: NSRect(x: 12, y: 38, width: bounds.width - 24, height: 18),
             withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
         (fileMeta(files) as NSString).draw(in: NSRect(x: 12, y: 20, width: bounds.width - 24, height: 15),
@@ -201,17 +223,18 @@ final class ChipView: NSView, NSDraggingSource {
         let p = e.locationInWindow
         guard hypot(p.x - p0.x, p.y - p0.y) > 3 else { return }
         started = true
-        let items: [NSDraggingItem] = files.prefix(8).enumerated().map { i, u in
-            let img = i < previews.count ? previews[i] : previews[0]
+        let base = fitRect(for: previews[0])
+        let items: [NSDraggingItem] = files.enumerated().map { i, u in
             let it = NSDraggingItem(pasteboardWriter: u as NSURL)
-            // the ghost starts exactly where the preview is drawn, as if you picked the picture up
-            let f = fitRect(for: previews[0]).offsetBy(dx: CGFloat(i) * 6, dy: -CGFloat(i) * 6)
-            it.setDraggingFrame(f, contents: img)
+            let k = CGFloat(min(i, ChipView.ghosts - 1))
+            // the ghost starts exactly where the preview is drawn, as if you picked the picture up;
+            // only the first few items get an image, but every file is on the pasteboard
+            it.setDraggingFrame(base.offsetBy(dx: k * 6, dy: -k * 6), contents: i < previews.count ? previews[i] : nil)
             return it
         }
         let session = beginDraggingSession(with: items, event: e, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
-        log("session begun (\(files.count) item(s))")
+        log("session begun (\(files.count) item(s)): \(files.prefix(12).map { $0.lastPathComponent }.joined(separator: ", "))")
     }
 
     override func mouseUp(with e: NSEvent) { log("mouseUp started=\(started)"); down = nil }
@@ -336,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func showChip() {
         let chip = ChipView(files: operands)
-        let size = ChipView.size
+        let size = chip.chipSize
         let m = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main!
         let vis = screen.visibleFrame.insetBy(dx: 8, dy: 8)
@@ -380,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
         NSApp.activate(ignoringOtherApps: true)
-        log("launch mode=drag chip key=\(panel.isKeyWindow) active=\(NSApp.isActive) frame=\(panel.frame) files=\(operands.count)")
+        log("launch mode=drag chip key=\(panel.isKeyWindow) active=\(NSApp.isActive) frame=\(panel.frame) files=\(operands.count): \(operands.prefix(12).map { $0.lastPathComponent }.joined(separator: ", "))")
     }
 
     func applicationDidFinishLaunching(_ n: Notification) {
