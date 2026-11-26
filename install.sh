@@ -39,6 +39,7 @@ fi
 for p in "$REPO"/yazi/plugins/*.yazi; do
   LINKS+=("$p|$CONF/plugins/$(basename "$p")")
 done
+LINKS+=("$REPO/shell/dragout|$BIN/dragout")
 
 # ── uninstall ────────────────────────────────────────────────────────────────
 if [ "$UNINSTALL" = 1 ]; then
@@ -88,6 +89,8 @@ link() { # link <repo path> <target path>
   ln -s "$src" "$dst"; echo "linked  $dst"
 }
 for pair in "${LINKS[@]}"; do link "${pair%%|*}" "${pair#*|}"; done
+
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "note: $BIN is not on your PATH; add it to use the \`dragout\` command" ;; esac
 
 # ── 3. optional tools, per feature ───────────────────────────────────────────
 echo

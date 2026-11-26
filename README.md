@@ -5,7 +5,8 @@ a real clipboard, drag & drop with browsers and other apps, Quick Look, AirDrop/
 Built for the Rex terminal, most of it works in any terminal.
 
 - **Copy / paste with other apps**: `y` puts files on the macOS clipboard; a single PNG/JPEG is pasted as the picture itself.
-- **Drag out of yazi** into a browser, Slack, Finder, ... and **drop into yazi** (files, pasted screenshots).
+- **Drag out of yazi** (a chip with a big preview) into a browser, Slack, Finder, ... and **drop into yazi** (files, pasted screenshots).
+- **`dragout`**: the same chip for any file or the clipboard's image, from the shell, neovim or any app that runs commands.
 - **Quick Look, Reveal in Finder, Open with, AirDrop, Share menu.**
 - **Image actions**: HEIC/PNG to JPG, WebP, resize, strip EXIF.
 - **Rex splits** (terminal, lazygit, nvim next to yazi), bookmarks, "newest download", a `y` shell wrapper.
@@ -65,7 +66,7 @@ and the one `init.lua` line.
 |---|---|
 | `y` / `x` | Copy / cut to the macOS clipboard. A single PNG/JPEG also puts the **image content** on the clipboard, so browsers, chat and editors paste the picture; Finder still pastes the file |
 | `Ctrl-p` | Paste files from the clipboard. If it only holds an image (e.g. browser "Copy Image"), it is saved as `pasted-<time>.png` |
-| `g D` / `e d` | **Drag out**: a small panel opens under the mouse; press and drag it into a browser, Finder, Slack, ... Works on the selection (`Space`) or the hovered file |
+| `g D` / `e d` | **Drag out**: a borderless chip with a large preview (Quick Look thumbnails for PDFs, documents, ...) opens under the mouse; press and drag it into a browser, Finder, Slack, ... Works on the selection (`Space`) or the hovered file. It stays for more drops, and closes on `Esc`, a click elsewhere, or after ~8 s idle |
 | `g P` / `e p` | **Drop in**: a prompt opens; drop files onto the terminal window or paste an image (Cmd+V), press Enter, and they are copied into the current folder. Pasted images become `pasted-<time>.png` |
 | `e P` | Fallback drop panel (AppKit helper) for drags the terminal does not accept, e.g. browser images or links |
 | `e q` / `Ctrl-q` | Quick Look |
@@ -79,6 +80,30 @@ and the one `init.lua` line.
 
 Built in to yazi and kept: `d` move to Trash, `o`/`O` open / open with, `Z` zoxide jump, `z` fzf, `g t` Trash, `g d` Downloads.
 
+## Drag out of other apps: `dragout`
+
+`dragout` (linked into `~/.local/bin` by the installer) shows the same chip from anywhere:
+
+```sh
+dragout ~/Pictures/shot.png another.pdf   # these files
+dragout                                   # no arguments: files or the image currently on the clipboard
+```
+
+The clipboard form is the generic way to drag an image preview out of an app that cannot start a drag itself:
+copy the image there, run `dragout`, drag. Bind it to a key in whatever you use, for example in Neovim:
+
+```lua
+-- drag the file under the cursor (or the current buffer) out of nvim
+vim.keymap.set("n", "<leader>fd", function()
+  local f = vim.fn.fnamemodify(vim.fn.expand("<cfile>"), ":p")
+  if vim.fn.filereadable(f) == 0 then f = vim.fn.expand("%:p") end
+  vim.fn.jobstart({ "dragout", f }, { detach = true })
+end, { desc = "Drag file out" })
+```
+
+`dragout` exits non-zero with a message when the clipboard has nothing to drag or a file is missing.
+`yazi-dnd drag` takes the same arguments (`--clipboard`, `--check`).
+
 ## How drag & drop works
 
 - **Into yazi** needs no extra window. Rex already takes files dropped on it and images pasted into it, and *types their
@@ -86,8 +111,9 @@ Built in to yazi and kept: `d` move to Trash, `o`/`O` open / open with, `Z` zoxi
   keystrokes as commands, so `g P` opens a prompt that catches them and copies the files into the current folder
   (shell-escaped, quoted, `file://` and multi-file input are handled). Other terminals that type dropped paths
   should work the same for files; that is untested.
-- **Out of yazi** needs the helper: a terminal cannot start a macOS drag. `yazi-dnd` opens a tiny floating window under
-  the mouse (`g D`); a drag has to start with a mouse press, so you drag from that panel.
+- **Out of yazi** needs the helper: a terminal cannot start a macOS drag, and I found no drag-out of files or images in
+  Rex's docs or app. `yazi-dnd` opens a small floating chip under the mouse (`g D`); a drag has to start with a mouse
+  press, so you drag from that chip.
 - `e P` opens the helper's drop panel too, as a fallback for drags the terminal may not take (browser images, links).
 
 ## Layout
@@ -100,8 +126,9 @@ yazi/init.lua               zoxide learns the folders you visit in yazi
 yazi/plugins/tools.yazi     Quick Look, reveal, open with, receive drops, image actions, newest, Rex splits, share
 yazi/plugins/dragdrop.yazi  talks to the helper for drag out (and the fallback drop panel)
 yazi/plugins/sysclip.yazi   clipboard plugin (vendored + modified, AGPL-3.0, see License)
-helper/yazi-dnd.swift       AppKit helper: drag source, drop target, share sheet, AirDrop
+helper/yazi-dnd.swift       AppKit helper: drag chip, drop target, share sheet, AirDrop
 shell/y.zsh                 `y` wrapper
+shell/dragout               `dragout [file...]` command (chip for files or the clipboard)
 ```
 
 ## Troubleshooting
@@ -109,7 +136,7 @@ shell/y.zsh                 `y` wrapper
 | Symptom | Check |
 |---|---|
 | A key shows a red "Failed" task | `YAZI_LOG=debug yazi`, then read `~/.local/state/yazi/yazi.log` |
-| `g D` panel appears but dragging fails | Select with `Space` or hover a file first. Read `/tmp/yazi-dnd.log` (launch state, mouse presses, result of each drag). It needs a physical mouse press on the Mac's screen: not while the screen is locked, not from a remote Rex client |
+| `g D` chip appears but dragging fails | Select with `Space` or hover a file first. Read `/tmp/yazi-dnd.log` (launch state, mouse presses, result of each drag). `YAZI_DND_IDLE=30` keeps the chip longer. It needs a physical mouse press on the Mac's screen: not while the screen is locked, not from a remote Rex client |
 | `e t` / `e g` / `e n` do nothing | yazi must run inside Rex (`$REX_SESSION` and `$REX_BLOCK` set) and `rex` on your `PATH` |
 | `Ctrl-p` says "No files in clipboard" | `brew install pngpaste` (only needed for image-only clipboards) |
 | `e i` fails | `brew install imagemagick exiftool` |
@@ -119,7 +146,9 @@ shell/y.zsh                 `y` wrapper
 ## Status
 
 Tested on macOS 27.2 with yazi 26.9.1 in Rex. Receive (`g P`) was tested with typed and bracketed-pasted paths, not with
-a real mouse drop; the Rex split actions and sending via AirDrop are not covered by tests. Issues and PRs welcome.
+a real mouse drop. The drag chip was tested with synthesized mouse events into the helper's own drop panel (including
+several drops from one chip, idle timeout, click-away) and rendered offscreen for several file types, not yet with a real
+mouse into a browser or Finder. The Rex split actions and sending via AirDrop are not covered by tests. Issues and PRs welcome.
 
 ## Credits and third-party licenses
 

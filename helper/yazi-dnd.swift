@@ -1,19 +1,61 @@
-// yazi-dnd — tiny macOS drag & drop bridge for terminal file managers.
-//   yazi-dnd drag <file>...   floating panel at the mouse; drag files OUT of it
-//   yazi-dnd drop <dir>       floating drop zone; files/images dropped IN are saved to <dir>
-//   yazi-dnd share <file>...  macOS Share menu for the files (Mail, Messages, Notes, ...)
-//   yazi-dnd airdrop <file>... AirDrop sheet for the files
-// Esc or clicking elsewhere closes the panel. Build: see Makefile next to this file.
+// yazi-dnd: tiny macOS drag & drop bridge for terminal file managers and editors.
+//   yazi-dnd drag <file>...      floating chip with a big preview under the mouse; drag the files OUT of it
+//   yazi-dnd drag --clipboard    same, for the files / image currently on the clipboard
+//   yazi-dnd drop <dir>          floating drop zone; files/images dropped IN are saved to <dir>
+//   yazi-dnd share <file>...     macOS Share menu for the files (Mail, Messages, Notes, ...)
+//   yazi-dnd airdrop <file>...   AirDrop sheet for the files
+// Flags: --clipboard use the clipboard instead of file arguments, --check only report whether there is something to drag.
+// The chip closes on Esc, on a click elsewhere, or after a few idle seconds (YAZI_DND_IDLE overrides, in seconds).
 import AppKit
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 let args = CommandLine.arguments
-guard args.count >= 3, ["drag", "drop", "share", "airdrop"].contains(args[1]) else {
-    FileHandle.standardError.write("usage: yazi-dnd drag|share|airdrop <file>... | yazi-dnd drop <dir>\n".data(using: .utf8)!)
+let modes = ["drag", "drop", "share", "airdrop"]
+let flags = Set(args.dropFirst(2).filter { $0.hasPrefix("--") })
+let positional = args.dropFirst(2).filter { !$0.hasPrefix("--") }
+let useClipboard = flags.contains("--clipboard")
+guard args.count >= 2, modes.contains(args[1]), useClipboard || !positional.isEmpty else {
+    FileHandle.standardError.write("usage: yazi-dnd drag|share|airdrop (<file>... | --clipboard) | yazi-dnd drop <dir>\n".data(using: .utf8)!)
     exit(2)
 }
 let mode = args[1]
-let operands = Array(args.dropFirst(2)).map { URL(fileURLWithPath: $0).standardizedFileURL }
+
+func stamp() -> String {
+    let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; return f.string(from: Date())
+}
+
+/// Files on the clipboard, or, for a copied image, a temp file holding it.
+func clipboardFiles() -> [URL] {
+    // YAZI_DND_PASTEBOARD=<name> reads a named pasteboard instead (used by tests, keeps your clipboard untouched)
+    let pb = ProcessInfo.processInfo.environment["YAZI_DND_PASTEBOARD"].map { NSPasteboard(name: NSPasteboard.Name($0)) } ?? NSPasteboard.general
+    if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty { return urls }
+    var data: Data?
+    var ext = "png"
+    if let d = pb.data(forType: .png) { data = d }
+    else if let d = pb.data(forType: NSPasteboard.PasteboardType("public.jpeg")) { data = d; ext = "jpg" }
+    else if let t = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: t), let png = rep.representation(using: .png, properties: [:]) { data = png }
+    guard let d = data else { return [] }
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("yazi-dnd", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // temp files from earlier runs are not needed after a day
+    for u in (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+        if let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, m.timeIntervalSinceNow < -86_400 {
+            try? FileManager.default.removeItem(at: u)
+        }
+    }
+    let url = dir.appendingPathComponent("clipboard-\(stamp()).\(ext)")
+    return (try? d.write(to: url)) != nil ? [url] : []
+}
+
+let operands: [URL] = useClipboard ? clipboardFiles() : positional.map { URL(fileURLWithPath: $0).standardizedFileURL }
+if mode != "drop" {
+    if operands.isEmpty || operands.contains(where: { !FileManager.default.fileExists(atPath: $0.path) }) {
+        FileHandle.standardError.write((useClipboard ? "clipboard has no files or image\n" : "file not found\n").data(using: .utf8)!)
+        exit(1)
+    }
+}
+if flags.contains("--check") { exit(0) }
 
 let logPath: String? = ProcessInfo.processInfo.environment["YAZI_DND_LOG"] ?? "/tmp/yazi-dnd.log"
 if let p = logPath, let size = (try? FileManager.default.attributesOfItem(atPath: p))?[.size] as? Int, size > 200_000 {
@@ -35,61 +77,158 @@ func uniqueURL(_ dir: URL, _ name: String) -> URL {
     return url
 }
 
-func stamp() -> String {
-    let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; return f.string(from: Date())
-}
-
 final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { NSApp.terminate(nil) }
     override func keyDown(with e: NSEvent) { if e.keyCode == 53 { NSApp.terminate(nil) } else { super.keyDown(with: e) } }
 }
 
-// MARK: drag out
-final class DragView: NSView, NSDraggingSource {
+// MARK: drag out: a borderless chip with a big preview
+let snapshotMode = ProcessInfo.processInfo.environment["YAZI_DND_SNAPSHOT"] != nil
+
+func fileMeta(_ files: [URL]) -> String {
+    let keys: Set<URLResourceKey> = [.fileSizeKey, .isDirectoryKey, .localizedTypeDescriptionKey]
+    if files.count == 1, let v = try? files[0].resourceValues(forKeys: keys) {
+        let kind = v.localizedTypeDescription ?? "File"
+        if v.isDirectory == true { return kind }
+        return "\(kind) · \(ByteCountFormatter.string(fromByteCount: Int64(v.fileSize ?? 0), countStyle: .file))"
+    }
+    let total = files.reduce(Int64(0)) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    return "\(files.count) items · \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file)) total"
+}
+
+final class ChipView: NSView, NSDraggingSource {
+    static let size = NSSize(width: 224, height: 252)
+    static let previewArea = NSRect(x: 14, y: 70, width: 196, height: 168)
     let files: [URL]
-    init(files: [URL], frame: NSRect) { self.files = files; super.init(frame: frame) }
+    var previews: [NSImage] = []
+    var down: NSPoint?
+    var started = false
+    var flash = false { didSet { needsDisplay = true } }
+    var onActivity: (() -> Void)?
+    var onDropped: (() -> Void)?
+
+    init(files: [URL]) {
+        self.files = files
+        super.init(frame: NSRect(origin: .zero, size: ChipView.size))
+        previews = files.map { ChipView.quickPreview($0) }
+        // Quick Look thumbnails for everything that is not a plain image (PDF, documents, video, ...)
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        for (i, u) in files.enumerated() where !ChipView.isImage(u) {
+            let req = QLThumbnailGenerator.Request(fileAt: u, size: ChipView.previewArea.size, scale: scale, representationTypes: .all)
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: req) { rep, _ in
+                guard let img = rep?.nsImage else { return }
+                DispatchQueue.main.async { if i < self.previews.count { self.previews[i] = img; self.needsDisplay = true } }
+            }
+        }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
     required init?(coder: NSCoder) { fatalError() }
 
-    var iconRect: NSRect { NSRect(x: (bounds.width - 64) / 2, y: 34, width: 64, height: 64) }
-
-    override func draw(_ r: NSRect) {
-        NSColor.windowBackgroundColor.setFill(); bounds.fill()
-        let icon = files.count == 1 ? thumb(files[0]) : NSWorkspace.shared.icon(for: .data)
-        icon.draw(in: iconRect)
-        let label = files.count == 1 ? files[0].lastPathComponent : "\(files.count) files"
-        let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byTruncatingMiddle
-        (label as NSString).draw(in: NSRect(x: 6, y: 10, width: bounds.width - 12, height: 16),
-            withAttributes: [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
+    static func isImage(_ u: URL) -> Bool {
+        guard let t = UTType(filenameExtension: u.pathExtension) else { return false }
+        return t.conforms(to: .image) && !t.conforms(to: .pdf)
     }
 
-    func thumb(_ u: URL) -> NSImage {
-        if let t = UTType(filenameExtension: u.pathExtension), t.conforms(to: .image), let img = NSImage(contentsOf: u) { return img }
-        return NSWorkspace.shared.icon(forFile: u.path)
+    /// Instant preview: decoded thumbnail for images, the file's icon for the rest (replaced when Quick Look answers).
+    static func quickPreview(_ u: URL) -> NSImage {
+        if isImage(u), let src = CGImageSourceCreateWithURL(u as CFURL, nil),
+           let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, [
+               kCGImageSourceCreateThumbnailFromImageAlways: true,
+               kCGImageSourceCreateThumbnailWithTransform: true,
+               kCGImageSourceThumbnailMaxPixelSize: 640,
+           ] as CFDictionary) {
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }
+        let icon = NSWorkspace.shared.icon(forFile: u.path)
+        icon.size = NSSize(width: 128, height: 128)
+        return icon
     }
 
+    /// Where the first preview is drawn: aspect-fit inside the preview area (never upscaled beyond 2x of its pixels).
+    func fitRect(for img: NSImage) -> NSRect {
+        let a = ChipView.previewArea
+        let w = max(img.size.width, 1), h = max(img.size.height, 1)
+        let k = min(a.width / w, a.height / h)
+        let sz = NSSize(width: w * k, height: h * k)
+        return NSRect(x: a.midX - sz.width / 2, y: a.midY - sz.height / 2, width: sz.width, height: sz.height)
+    }
+
+    override var isFlipped: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+
+    override func draw(_ r: NSRect) {
+        if snapshotMode { NSColor(white: 0.16, alpha: 1).setFill(); bounds.fill() }
+        // stacked cards behind the preview for several files
+        if files.count > 1 {
+            for i in stride(from: min(files.count, 3) - 1, through: 1, by: -1) {
+                let card = fitRect(for: previews[0]).offsetBy(dx: CGFloat(i) * 8, dy: -CGFloat(i) * 8)
+                NSColor(white: 1, alpha: 0.14).setFill()
+                NSBezierPath(roundedRect: card, xRadius: 6, yRadius: 6).fill()
+            }
+        }
+        let img = previews.first ?? NSImage()
+        let rect = fitRect(for: img)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow(); shadow.shadowColor = NSColor(white: 0, alpha: 0.35); shadow.shadowBlurRadius = 8; shadow.shadowOffset = NSSize(width: 0, height: -2)
+        shadow.set()
+        img.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+        NSGraphicsContext.restoreGraphicsState()
+
+        let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byTruncatingMiddle
+        let title = files.count == 1 ? files[0].lastPathComponent : "\(files[0].lastPathComponent) +\(files.count - 1)"
+        (title as NSString).draw(in: NSRect(x: 12, y: 38, width: bounds.width - 24, height: 18),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .paragraphStyle: para, .foregroundColor: NSColor.labelColor])
+        (fileMeta(files) as NSString).draw(in: NSRect(x: 12, y: 20, width: bounds.width - 24, height: 15),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 11), .paragraphStyle: para, .foregroundColor: NSColor.secondaryLabelColor])
+        let hint = flash ? "✓ dropped" : "drag me"
+        (hint as NSString).draw(in: NSRect(x: 12, y: 4, width: bounds.width - 24, height: 13),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 9.5), .paragraphStyle: para, .foregroundColor: flash ? NSColor.systemGreen : NSColor.tertiaryLabelColor])
+    }
+
+    override func mouseEntered(with e: NSEvent) { onActivity?() }
+    override func mouseMoved(with e: NSEvent) { onActivity?() }
 
     override func mouseDown(with e: NSEvent) {
         log("mouseDown key=\(window?.isKeyWindow ?? false) appActive=\(NSApp.isActive)")
-        let items: [NSDraggingItem] = files.enumerated().map { i, u in
+        down = e.locationInWindow; started = false; onActivity?()
+    }
+
+    override func mouseDragged(with e: NSEvent) {
+        guard !started, let p0 = down else { return }
+        let p = e.locationInWindow
+        guard hypot(p.x - p0.x, p.y - p0.y) > 3 else { return }
+        started = true
+        let items: [NSDraggingItem] = files.prefix(8).enumerated().map { i, u in
+            let img = i < previews.count ? previews[i] : previews[0]
             let it = NSDraggingItem(pasteboardWriter: u as NSURL)
-            it.setDraggingFrame(iconRect.offsetBy(dx: CGFloat(i) * 4, dy: -CGFloat(i) * 4), contents: thumb(u))
+            // the ghost starts exactly where the preview is drawn, as if you picked the picture up
+            let f = fitRect(for: previews[0]).offsetBy(dx: CGFloat(i) * 6, dy: -CGFloat(i) * 6)
+            it.setDraggingFrame(f, contents: img)
             return it
         }
-        beginDraggingSession(with: items, event: e, source: self)
+        let session = beginDraggingSession(with: items, event: e, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
         log("session begun (\(files.count) item(s))")
     }
 
-    override func mouseUp(with e: NSEvent) { log("mouseUp") }
+    override func mouseUp(with e: NSEvent) { log("mouseUp started=\(started)"); down = nil }
 
     func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor c: NSDraggingContext) -> NSDragOperation {
         c == .outsideApplication ? [.copy, .link, .generic] : .copy
     }
     func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
         log("session ended op=\(operation.rawValue)")
-        if operation != [] { NSApp.terminate(nil) }
+        started = false
+        if operation != [] {
+            flash = true
+            onDropped?()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { self.flash = false }
+        } else {
+            onActivity?()
+        }
     }
 }
 
@@ -170,7 +309,8 @@ final class DropView: NSView {
         group.notify(queue: .main) {
             for u in saved { print(u.path) }
             fflush(stdout)
-            NSApp.terminate(nil)
+            // let the drag source see the drop as accepted before this process goes away
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApp.terminate(nil) }
         }
         return true
     }
@@ -191,19 +331,71 @@ final class Sharer: NSObject, NSSharingServicePickerDelegate, NSSharingServiceDe
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let sharer = Sharer()
     var panel: Panel!
+    var chipDeadline = Date()
+    var idleSeconds: TimeInterval { TimeInterval(ProcessInfo.processInfo.environment["YAZI_DND_IDLE"] ?? "") ?? 8 }
+
+    func showChip() {
+        let chip = ChipView(files: operands)
+        let size = ChipView.size
+        let m = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(m, $0.frame, false) } ?? NSScreen.main!
+        let vis = screen.visibleFrame.insetBy(dx: 8, dy: 8)
+        var origin = NSPoint(x: m.x - size.width / 2, y: m.y - size.height / 2)
+        origin.x = max(vis.minX, min(origin.x, vis.maxX - size.width))
+        origin.y = max(vis.minY, min(origin.y, vis.maxY - size.height))
+        panel = Panel(contentRect: NSRect(origin: origin, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.level = .floating
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.acceptsMouseMovedEvents = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        let fx = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        fx.material = .hudWindow; fx.state = .active; fx.blendingMode = .behindWindow
+        fx.wantsLayer = true; fx.layer?.cornerRadius = 18; fx.layer?.masksToBounds = true
+        fx.addSubview(chip)
+        panel.contentView = fx
+
+        if let snap = ProcessInfo.processInfo.environment["YAZI_DND_SNAPSHOT"] {
+            // offscreen render for layout checks: give Quick Look a moment to answer
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            if let rep = chip.bitmapImageRepForCachingDisplay(in: chip.bounds) {
+                chip.cacheDisplay(in: chip.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: snap))
+            }
+            exit(0)
+        }
+
+        // idle timeout, extended by any activity over the chip
+        chipDeadline = Date().addingTimeInterval(idleSeconds)
+        chip.onActivity = { [unowned self] in chipDeadline = Date().addingTimeInterval(idleSeconds) }
+        chip.onDropped = { [unowned self] in chipDeadline = Date().addingTimeInterval(3) } // grace period for one more drop
+        Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [unowned self] _ in
+            if Date() > chipDeadline && !chip.started { log("chip idle timeout"); NSApp.terminate(nil) }
+        }
+        // a click anywhere else dismisses the chip (global monitors only see events meant for other apps)
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in log("click elsewhere, closing"); NSApp.terminate(nil) }
+
+        panel.makeKeyAndOrderFront(nil)
+        panel.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+        log("launch mode=drag chip key=\(panel.isKeyWindow) active=\(NSApp.isActive) frame=\(panel.frame) files=\(operands.count)")
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
+        if mode == "drag" { showChip(); return }
         let size = NSSize(width: 150, height: 110)
         let m = NSEvent.mouseLocation
         let frame = NSRect(x: m.x - size.width / 2, y: m.y - size.height / 2, width: size.width, height: size.height)
         panel = Panel(contentRect: frame, styleMask: [.titled, .closable, .utilityWindow, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = mode == "drag" ? "Drag out" : "Drop in"
+        panel.title = "Drop in"
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         let bounds = NSRect(origin: .zero, size: size)
         switch mode {
-        case "drag": panel.contentView = DragView(files: operands, frame: bounds)
         case "drop": panel.contentView = DropView(dest: operands[0], frame: bounds)
         default: panel.contentView = NSView(frame: bounds)
         }

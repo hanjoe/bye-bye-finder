@@ -1,0 +1,10 @@
+#!/bin/sh
+# dragout [file...]
+# Show the yazi-dnd drag chip for the given files, or for what is on the clipboard
+# (files, or a copied image) when called without arguments. Returns at once; the chip
+# closes on Esc, on a click elsewhere, or after a few idle seconds.
+BIN="${YAZI_DND:-$HOME/.local/bin/yazi-dnd}"
+[ -x "$BIN" ] || { echo "dragout: $BIN not found, run install.sh" >&2; exit 1; }
+[ $# -gt 0 ] || set -- --clipboard
+"$BIN" drag "$@" --check || exit 1   # same validation as the real run: empty clipboard, missing file
+nohup "$BIN" drag "$@" >/dev/null 2>&1 &
