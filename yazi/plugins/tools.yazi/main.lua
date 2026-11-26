@@ -4,7 +4,12 @@
 -- Actions: quicklook | reveal | openwith | receive | newest | image | term | nvim | lazygit | share | airdrop
 
 local HOME = os.getenv("HOME")
-local DND = HOME .. "/.local/bin/yazi-dnd"
+local DND = os.getenv("YAZI_DND") or (HOME .. "/.local/bin/yazi-dnd")
+
+-- Homebrew package for tools that are not part of macOS, for "not found" messages
+local BREW_HINT = {
+	magick = "imagemagick", exiftool = "exiftool", pngpaste = "pngpaste", lazygit = "lazygit", nvim = "neovim",
+}
 
 -- Selected files, or the hovered one; plus the cwd.
 local get_ctx = ya.sync(function()
@@ -32,9 +37,20 @@ local function run(program, args, cwd)
 	end
 	local out, err = cmd:output()
 	if not out then
-		return false, tostring(err)
+		local name = program:match("[^/]+$") or program
+		if BREW_HINT[name] then
+			return false, name .. " is not installed (brew install " .. BREW_HINT[name] .. ")"
+		end
+		return false, name .. ": " .. tostring(err)
 	end
 	return out.status.success, (out.stderr ~= "" and out.stderr or out.stdout)
+end
+
+-- The drag & drop helper is built by install.sh; say so instead of failing silently.
+local function have_helper()
+	if fs.cha(Url(DND)) then return true end
+	notify("Helper not found at " .. DND .. ". Run install.sh from the bye-bye-finder folder.", "error")
+	return false
 end
 
 -- Start a long-lived GUI helper detached from yazi (a plain spawn dies with the task).
@@ -177,11 +193,13 @@ end
 
 function A.share(ctx)
 	if #ctx.files == 0 then return notify("Nothing to share", "warn") end
+	if not have_helper() then return end
 	detach(DND, { "share", table.unpack(ctx.files) })
 end
 
 function A.airdrop(ctx)
 	if #ctx.files == 0 then return notify("Nothing to send", "warn") end
+	if not have_helper() then return end
 	detach(DND, { "airdrop", table.unpack(ctx.files) })
 end
 
@@ -265,26 +283,46 @@ function A.image(ctx)
 	if done > 0 then notify(act.desc .. ": " .. done .. " file(s)") end
 end
 
--- Rex splits: open a pane next to the one yazi runs in (needs $REX_SESSION/$REX_BLOCK).
+-- Rex panes. Rex sets REX_BLOCK (the ID of this terminal's block, which also names its
+-- session) and REX_SERVER in every terminal it opens, so a plain `rex split` splits the pane
+-- yazi runs in. REX_BIN_DIR, when set, holds the rex CLI even if it is not on PATH.
+local function in_rex() return (os.getenv("REX_BLOCK") or "") ~= "" end
+
+local function rex_bin()
+	local dir = os.getenv("REX_BIN_DIR")
+	if dir and dir ~= "" and fs.cha(Url(dir .. "/rex")) then return dir .. "/rex" end
+	return "rex"
+end
+
 local function rex_split(dir, direction, ratio, cmd)
-	local session, block = os.getenv("REX_SESSION"), os.getenv("REX_BLOCK")
-	if not session or not block then
-		return notify("Not running inside Rex ($REX_SESSION unset)", "error")
-	end
-	local args = { "split", "-s", session, "-b", block, "--split=" .. direction, "--ratio", tostring(ratio), "-c", dir }
+	local args = { "split", "--split=" .. direction, "--ratio", tostring(ratio), "-c", dir }
 	if cmd then
 		args[#args + 1] = "--"
 		for _, v in ipairs(cmd) do args[#args + 1] = v end
 	end
-	local ok, err = run("rex", args)
+	local ok, err = run(rex_bin(), args)
 	if not ok then notify("rex split failed: " .. tostring(err), "error") end
 end
 
-function A.term(ctx) rex_split(ctx.cwd, "below", 35) end
-function A.lazygit(ctx) rex_split(ctx.cwd, "below", 70, { "lazygit" }) end
+local NOT_REX = "This key opens a pane next to yazi and needs the Rex terminal."
+
+-- e t: a terminal in this folder. In Rex a pane below; in Terminal or iTerm a new window.
+function A.term(ctx)
+	if in_rex() then return rex_split(ctx.cwd, "below", 35) end
+	local app = ({ Apple_Terminal = "Terminal", ["iTerm.app"] = "iTerm" })[os.getenv("TERM_PROGRAM") or ""]
+	if not app then return notify(NOT_REX, "warn") end
+	local ok, err = run("open", { "-a", app, ctx.cwd })
+	if not ok then notify(tostring(err), "error") end
+end
+
+function A.lazygit(ctx)
+	if not in_rex() then return notify(NOT_REX, "warn") end
+	rex_split(ctx.cwd, "below", 70, { "lazygit" })
+end
+
 function A.nvim(ctx)
-	local target = ctx.hovered or ctx.cwd
-	rex_split(ctx.cwd, "right", 55, { "nvim", target })
+	if not in_rex() then return notify(NOT_REX, "warn") end
+	rex_split(ctx.cwd, "right", 55, { "nvim", ctx.hovered or ctx.cwd })
 end
 
 local M = {}

@@ -18,12 +18,15 @@ end)
 
 local cwd = ya.sync(function() return tostring(cx.active.current.cwd) end)
 
-local BIN = os.getenv("HOME") .. "/.local/bin/yazi-dnd"
+local BIN = os.getenv("YAZI_DND") or (os.getenv("HOME") .. "/.local/bin/yazi-dnd")
 
 local function fail(msg) ya.notify { title = "DnD", content = msg, timeout = 5, level = "error" } end
 
 local function run(job)
 		local action = job.args[1]
+		if not fs.cha(Url(BIN)) then
+			return fail("Helper not found at " .. BIN .. ". Run install.sh from the bye-bye-finder folder.")
+		end
 		if action == "drag" then
 			local paths, from_selection = selected_or_hovered()
 			if #paths == 0 then return fail("Nothing to drag") end

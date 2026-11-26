@@ -1,0 +1,22 @@
+direction: right
+
+src: Finder, browser
+clipin: Clipboard
+term: Terminal window
+yazi: yazi
+clipout: Clipboard
+card: Drag card
+ql: Quick Look
+air: AirDrop, Share
+dst: Mail, Slack, browser
+
+src -> clipin: Cmd+C
+clipin -> yazi: Ctrl-p
+src -> term: drop
+term -> yazi: g P
+yazi -> clipout: y
+clipout -> dst: Cmd+V
+yazi -> card: g D
+card -> dst: drag
+yazi -> ql: Ctrl-q
+yazi -> air: e a / e s

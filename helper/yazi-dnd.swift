@@ -154,7 +154,9 @@ final class ChipView: NSView, NSDraggingSource {
 
     /// Where the first preview is drawn: aspect-fit inside the preview area (never upscaled beyond 2x of its pixels).
     func fitRect(for img: NSImage) -> NSRect {
-        let a = previewArea
+        var a = previewArea
+        // leave room right and below for the stacked cards of a multi-file drag
+        if files.count > 1 { a = NSRect(x: a.minX, y: a.minY + 16, width: a.width - 16, height: a.height - 16) }
         let w = max(img.size.width, 1), h = max(img.size.height, 1)
         let k = min(a.width / w, a.height / h)
         let sz = NSSize(width: w * k, height: h * k)
@@ -318,7 +320,7 @@ final class DropView: NSView {
             for u in urls where u.scheme?.hasPrefix("http") == true {
                 group.enter()
                 URLSession.shared.downloadTask(with: u) { tmp, resp, _ in
-                    if let tmp {
+                    if let tmp = tmp {
                         var name = resp?.suggestedFilename ?? u.lastPathComponent
                         if name.isEmpty || name == "/" { name = "download-\(stamp())" }
                         let to = uniqueURL(self.dest, name)
@@ -392,10 +394,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // idle timeout, extended by any activity over the chip
         chipDeadline = Date().addingTimeInterval(idleSeconds)
-        chip.onActivity = { [unowned self] in chipDeadline = Date().addingTimeInterval(idleSeconds) }
-        chip.onDropped = { [unowned self] in chipDeadline = Date().addingTimeInterval(3) } // grace period for one more drop
+        chip.onActivity = { [unowned self] in self.chipDeadline = Date().addingTimeInterval(self.idleSeconds) }
+        chip.onDropped = { [unowned self] in self.chipDeadline = Date().addingTimeInterval(3) } // grace period for one more drop
         Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [unowned self] _ in
-            if Date() > chipDeadline && !chip.started { log("chip idle timeout"); NSApp.terminate(nil) }
+            if Date() > self.chipDeadline && !chip.started { log("chip idle timeout"); NSApp.terminate(nil) }
         }
         // a click anywhere else dismisses the chip (global monitors only see events meant for other apps)
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in log("click elsewhere, closing"); NSApp.terminate(nil) }

@@ -6,19 +6,19 @@
 [[mgr.prepend_keymap]]
 on  = "y"
 run = [ "yank", 'plugin sysclip -- --action=copy' ]
-desc = "Yank selected files (copy)"
+desc = "Copy (also to the macOS clipboard)"
 
 # Cut selected files to the system clipboard
 [[mgr.prepend_keymap]]
 on  = "x"
 run = [ "yank --cut", 'plugin sysclip -- --action=copy' ]
-desc = "Yank selected files (cut)"
+desc = "Cut (also to the macOS clipboard)"
 
 # Paste files from the system clipboard into the current directory
 [[mgr.prepend_keymap]]
 on  = "<C-p>"
 run = [ 'plugin sysclip -- --action=paste' ]
-desc = "Paste files from system clipboard"
+desc = "Paste from the macOS clipboard"
 
 # Keep native text-path copying available as well:
 #   c c  copy path
@@ -30,23 +30,23 @@ desc = "Paste files from system clipboard"
 [[mgr.prepend_keymap]]
 on  = [ "g", "D" ]
 run = "plugin dragdrop -- drag"
-desc = "Drag selected/hovered files out (panel at mouse)"
+desc = "Drag out (card)"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "P" ]
 run = "plugin tools -- receive"
-desc = "Receive: drop files onto Rex / paste an image, saved into cwd"
+desc = "Drop in (receive files)"
 
 # ── "e" = external actions (plugins/tools.yazi) ───────────────────────────────
 [[mgr.prepend_keymap]]
 on  = [ "e", "q" ]
 run = "plugin tools -- quicklook"
-desc = "Quick Look selected/hovered files"
+desc = "Quick Look"
 
 [[mgr.prepend_keymap]]
 on  = "<C-q>"
 run = "plugin tools -- quicklook"
-desc = "Quick Look selected/hovered files"
+desc = "Quick Look"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "f" ]
@@ -56,59 +56,59 @@ desc = "Reveal in Finder"
 [[mgr.prepend_keymap]]
 on  = [ "e", "o" ]
 run = "plugin tools -- openwith"
-desc = "Open with app (asks for name)"
+desc = "Open with app…"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "a" ]
 run = "plugin tools -- airdrop"
-desc = "AirDrop selected files"
+desc = "AirDrop"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "s" ]
 run = "plugin tools -- share"
-desc = "Share menu (Mail, Messages, Notes, ...)"
+desc = "Share…"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "i" ]
 run = "plugin tools -- image"
-desc = "Image actions: convert, resize, strip metadata"
+desc = "Image actions…"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "d" ]
 run = "plugin dragdrop -- drag"
-desc = "Drag selected/hovered files out (panel at mouse)"
+desc = "Drag out (card)"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "p" ]
 run = "plugin tools -- receive"
-desc = "Receive: drop files onto Rex / paste an image, saved into cwd"
+desc = "Drop in (receive files)"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "P" ]
 run = "plugin dragdrop -- drop"
-desc = "Fallback drop panel (browser images, links)"
+desc = "Drop panel (fallback)"
 
 # Rex splits next to yazi
 [[mgr.prepend_keymap]]
 on  = [ "e", "t" ]
 run = "plugin tools -- term"
-desc = "Rex: terminal below, in this folder"
+desc = "Terminal here"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "n" ]
 run = "plugin tools -- nvim"
-desc = "Rex: open hovered file in nvim (right split)"
+desc = "Edit in Neovim (Rex)"
 
 [[mgr.prepend_keymap]]
 on  = [ "e", "g" ]
 run = "plugin tools -- lazygit"
-desc = "Rex: lazygit below, in this folder"
+desc = "lazygit (Rex)"
 
 # ── Bookmarks: g + key (built in: g h home, g c ~/.config, g d Downloads, g t Trash)
 [[mgr.prepend_keymap]]
 on  = [ "g", "n" ]
 run = "plugin tools -- newest"
-desc = "Newest file in ~/Downloads"
+desc = "Newest download"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "r" ]
@@ -118,17 +118,17 @@ desc = "Go to ~/repos"
 [[mgr.prepend_keymap]]
 on  = [ "g", "k" ]
 run = "cd ~/Desktop"
-desc = "Go to ~/Desktop (screenshots)"
+desc = "Go to Desktop"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "m" ]
 run = "cd ~/Documents"
-desc = "Go to ~/Documents"
+desc = "Go to Documents"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "p" ]
 run = "cd ~/Pictures"
-desc = "Go to ~/Pictures"
+desc = "Go to Pictures"
 
 [[mgr.prepend_keymap]]
 on  = [ "g", "i" ]

@@ -5,6 +5,7 @@
 -- Vendored at upstream rev 4b4b6c5 and MODIFIED by Johannes Witt on 2026-11-25:
 --   * macOS copy: a single PNG/JPEG also puts the image content (PNG/JPEG/TIFF) on the pasteboard
 --   * macOS paste: if the clipboard holds no files but an image, save it via pngpaste as pasted-<time>.png
+--     (2026-11-26: hint to install pngpaste when it is missing)
 -- Corresponding source: https://github.com/hanjoe/bye-bye-finder
 
 ---@class ClipboardJobArgs
@@ -354,6 +355,8 @@ function M:paste()
 		if out and out.status.success then
 			ya.emit("reveal", { dest })
 			return ya.notify({ title = "Clipboard", content = "Pasted image", timeout = 3, level = "info" })
+		elseif not out then
+			return self:notify_error("No files in clipboard. To paste images, install pngpaste: brew install pngpaste")
 		end
 	end
 	if not paths or #paths == 0 then
